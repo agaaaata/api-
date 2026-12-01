@@ -1,0 +1,727 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Monitor Pogodowy na Żywo — Open-Meteo API</title>
+  <style>
+    :root {
+      --bg: #080d1a;
+      --panel: #10182b;
+      --card: #16213a;
+      --border: #263659;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-2: #818cf8;
+      --warm: #f97316;
+      --rain: #06b6d4;
+      --green: #10b981;
+      --red: #ef4444;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+
+    body {
+      background: radial-gradient(circle at top right, #162447 0%, var(--bg) 55%);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 20px 16px 48px;
+      line-height: 1.5;
+    }
+
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+    }
+
+    header {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 20px 24px;
+      margin-bottom: 18px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 14px;
+    }
+
+    header h1 {
+      font-size: clamp(1.3rem, 2.8vw, 1.75rem);
+      font-weight: 800;
+      background: linear-gradient(90deg, var(--accent), var(--accent-2));
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+
+    header p {
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+
+    .api-badge {
+      background: rgba(16, 185, 129, 0.12);
+      border: 1px solid rgba(16, 185, 129, 0.35);
+      color: #6ee7b7;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 600;
+    }
+
+    /* Panel filtrów */
+    .filters-bar {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 18px 20px;
+      margin-bottom: 18px;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: 14px;
+      align-items: end;
+    }
+
+    .filter-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .filter-group label {
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    select,
+    input[type="number"] {
+      background: var(--card);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 10px 12px;
+      border-radius: 10px;
+      font-size: 0.94rem;
+      outline: none;
+      width: 100%;
+    }
+
+    select:focus,
+    input[type="number"]:focus {
+      border-color: var(--accent);
+    }
+
+    .btn-row {
+      display: flex;
+      gap: 8px;
+    }
+
+    button {
+      border: none;
+      border-radius: 10px;
+      padding: 10px 16px;
+      font-weight: 700;
+      font-size: 0.9rem;
+      cursor: pointer;
+      transition: 0.18s;
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      color: #060b16;
+      flex: 1;
+    }
+
+    .btn-primary:hover {
+      opacity: 0.92;
+    }
+
+    .btn-danger {
+      background: rgba(239, 68, 68, 0.15);
+      border: 1px solid rgba(239, 68, 68, 0.4);
+      color: #fca5a5;
+      font-size: 0.82rem;
+      padding: 10px 12px;
+    }
+
+    .btn-danger:hover {
+      background: rgba(239, 68, 68, 0.25);
+    }
+
+    /* Statusy i błędy */
+    .status-box {
+      border-radius: 12px;
+      padding: 14px 18px;
+      margin-bottom: 18px;
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      font-size: 0.94rem;
+    }
+
+    .status-box.loading {
+      display: flex;
+      background: rgba(56, 189, 248, 0.12);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      color: var(--accent);
+    }
+
+    .status-box.error {
+      display: flex;
+      background: rgba(239, 68, 68, 0.14);
+      border: 1px solid rgba(239, 68, 68, 0.45);
+      color: #fecaca;
+    }
+
+    .spinner {
+      width: 18px;
+      height: 18px;
+      border: 2.5px solid rgba(56, 189, 248, 0.3);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.75s linear infinite;
+      display: inline-block;
+      margin-right: 10px;
+      vertical-align: middle;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    /* Karty podsumowania */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 14px;
+      margin-bottom: 18px;
+    }
+
+    .kpi-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px 18px;
+    }
+
+    .kpi-label {
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+
+    .kpi-val {
+      font-size: 1.55rem;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Wykres */
+    .panel-box {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 20px;
+      margin-bottom: 18px;
+    }
+
+    .panel-header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .panel-header h2 {
+      font-size: 1.1rem;
+      font-weight: 700;
+    }
+
+    .legend {
+      display: flex;
+      gap: 16px;
+      font-size: 0.84rem;
+      color: var(--muted);
+    }
+
+    .legend span {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+
+    canvas {
+      width: 100%;
+      height: 310px;
+      background: #090f1d;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      display: block;
+    }
+
+    /* Tabela */
+    .table-wrap {
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.92rem;
+      text-align: left;
+    }
+
+    th {
+      background: var(--card);
+      color: var(--muted);
+      font-weight: 700;
+      font-size: 0.8rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    td {
+      padding: 11px 14px;
+      border-bottom: 1px solid rgba(38, 54, 89, 0.55);
+      font-variant-numeric: tabular-nums;
+    }
+
+    tr:hover td {
+      background: rgba(56, 189, 248, 0.06);
+    }
+
+    .pill-rain {
+      background: rgba(6, 182, 212, 0.15);
+      color: #67e8f9;
+      padding: 3px 8px;
+      border-radius: 6px;
+      font-weight: 600;
+      font-size: 0.82rem;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>Monitor Pogodowy na Żywo</h1>
+        <p>Rzeczywiste dane meteorologiczne pobierane bezpośrednio z publicznego API Open-Meteo (bez klucza API).</p>
+      </div>
+      <div class="api-badge">● Open-Meteo REST API</div>
+    </header>
+
+    <!-- Interaktywne filtry -->
+    <section class="filters-bar">
+      <div class="filter-group">
+        <label for="citySelect">Miasto</label>
+        <select id="citySelect">
+          <option value="51.1079,17.0385">Wrocław (Polska)</option>
+          <option value="52.2297,21.0122">Warszawa (Polska)</option>
+          <option value="54.3520,18.6466">Gdańsk (Polska)</option>
+          <option value="49.2992,19.9496">Zakopane (Polska)</option>
+          <option value="59.9139,10.7522">Oslo (Norwegia)</option>
+          <option value="40.4168,-3.7038">Madryt (Hiszpania)</option>
+          <option value="35.6762,139.6503">Tokio (Japonia)</option>
+        </select>
+      </div>
+
+      <div class="filter-group">
+        <label for="daysSelect">Zakres prognozy</label>
+        <select id="daysSelect">
+          <option value="3">3 dni</option>
+          <option value="7" selected>7 dni</option>
+          <option value="14">14 dni</option>
+        </select>
+      </div>
+
+      <div class="filter-group">
+        <label for="minTempFilter">Filtr: Temp. maks. min. (°C)</label>
+        <input type="number" id="minTempFilter" placeholder="np. -5 lub 10" step="1" />
+      </div>
+
+      <div class="filter-group">
+        <label for="weatherFilter">Filtr: Warunki opadów</label>
+        <select id="weatherFilter">
+          <option value="all">Wszystkie dni</option>
+          <option value="dry">Tylko bez opadów (0 mm)</option>
+          <option value="wet">Tylko dni z opadami (&gt; 0 mm)</option>
+        </select>
+      </div>
+
+      <div class="btn-row">
+        <button class="btn-primary" id="refreshBtn">↻ Odśwież dane</button>
+        <button class="btn-danger" id="testErrorBtn" title="Symuluje błąd sieci/API, aby sprawdzić obsługę błędów">Testuj błąd</button>
+      </div>
+    </section>
+
+    <!-- Komunikaty ładowania i błędów -->
+    <div class="status-box" id="statusBox"></div>
+
+    <!-- Kafelki podsumowania -->
+    <section class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-label">Aktualna temperatura</div>
+        <div class="kpi-val" id="kpiCurrent" style="color: var(--accent);">—</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Średnia temp. maks. (z filtrem)</div>
+        <div class="kpi-val" id="kpiAvgMax" style="color: var(--warm);">—</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Suma opadów (z filtrem)</div>
+        <div class="kpi-val" id="kpiRain" style="color: var(--rain);">—</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Maksymalny wiatr</div>
+        <div class="kpi-val" id="kpiWind" style="color: var(--green);">—</div>
+      </div>
+    </section>
+
+    <!-- Wykres -->
+    <section class="panel-box">
+      <div class="panel-header">
+        <h2>Wykres temperatur i opadów</h2>
+        <div class="legend">
+          <span><i class="dot" style="background: var(--warm);"></i> Temp. maks. (°C)</span>
+          <span><i class="dot" style="background: var(--accent);"></i> Temp. min. (°C)</span>
+          <span><i class="dot" style="background: rgba(6, 182, 212, 0.55);"></i> Opady (mm)</span>
+        </div>
+      </div>
+      <canvas id="weatherChart"></canvas>
+    </section>
+
+    <!-- Tabela szczegółowa -->
+    <section class="panel-box">
+      <div class="panel-header">
+        <h2>Szczegółowe zestawienie dzienne</h2>
+        <span id="rowsCounter" style="font-size: 0.85rem; color: var(--muted);">0 rekordów</span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Data</th>
+              <th>Opis pogody</th>
+              <th>Temp. min (°C)</th>
+              <th>Temp. maks (°C)</th>
+              <th>Opady (mm)</th>
+              <th>Wiatr maks. (km/h)</th>
+            </tr>
+          </thead>
+          <tbody id="tableBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const citySelect = document.getElementById("citySelect");
+    const daysSelect = document.getElementById("daysSelect");
+    const minTempFilter = document.getElementById("minTempFilter");
+    const weatherFilter = document.getElementById("weatherFilter");
+    const refreshBtn = document.getElementById("refreshBtn");
+    const testErrorBtn = document.getElementById("testErrorBtn");
+    const statusBox = document.getElementById("statusBox");
+    const tableBody = document.getElementById("tableBody");
+    const rowsCounter = document.getElementById("rowsCounter");
+    const canvas = document.getElementById("weatherChart");
+
+    let rawRecords = [];
+    let currentTemp = null;
+
+    function decodeWeatherCode(code) {
+      const map = {
+        0: "☀️ Bezchmurnie",
+        1: "🌤️ Przeważnie słonecznie",
+        2: "⛅ Częściowe zachmurzenie",
+        3: "☁️ Pochmurno",
+        45: "🌫️ Mgła",
+        48: "🌫️ Mgła osadzająca szadź",
+        51: "🌦️ Lekka mżawka",
+        53: "🌦️ Umiarkowana mżawka",
+        55: "🌧️ Gęsta mżawka",
+        61: "🌧️ Słaby deszcz",
+        63: "🌧️ Umiarkowany deszcz",
+        65: "🌧️ Silny deszcz",
+        71: "🌨️ Słaby śnieg",
+        73: "🌨️ Umiarkowany śnieg",
+        75: "❄️ Intensywny śnieg",
+        80: "🌦️ Przelotne opady deszczu",
+        95: "⛈️ Burza"
+      };
+      return map[code] || `Kod WMO: ${code}`;
+    }
+
+    function showLoading(msg) {
+      statusBox.className = "status-box loading";
+      statusBox.innerHTML = `<div><span class="spinner"></span>${msg}</div>`;
+    }
+
+    function showError(msg) {
+      statusBox.className = "status-box error";
+      statusBox.innerHTML = `
+        <div><strong>Błąd pobierania danych:</strong> ${msg}</div>
+        <button class="btn-primary" style="flex:0 0 auto; padding: 7px 14px;" onclick="fetchWeatherData(false)">Spróbuj ponownie</button>
+      `;
+    }
+
+    function hideStatus() {
+      statusBox.className = "status-box";
+      statusBox.innerHTML = "";
+    }
+
+    async function fetchWeatherData(simulateError = false) {
+      const [lat, lon] = citySelect.value.split(",");
+      const days = daysSelect.value;
+
+      const baseUrl = simulateError
+        ? "https://api.open-meteo.com/v1/bledny-endpoint-testowy"
+        : "https://api.open-meteo.com/v1/forecast";
+
+      const url = `${baseUrl}?latitude=${lat}&longitude=${lon}&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,wind_speed_10m_max&current=temperature_2m&timezone=auto&forecast_days=${days}`;
+
+      showLoading("Pobieranie aktualnych danych z API Open-Meteo...");
+
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 8000);
+
+      try {
+        const response = await fetch(url, { signal: controller.signal });
+        clearTimeout(timeoutId);
+
+        if (!response.ok) {
+          throw new Error(`Serwer API zwrócił kod błędu HTTP ${response.status} (${response.statusText || "Błąd żądania"}).`);
+        }
+
+        const data = await response.json();
+
+        if (!data.daily || !Array.isArray(data.daily.time)) {
+          throw new Error("Otrzymano niekompletną strukturę danych z serwera.");
+        }
+
+        currentTemp = data.current?.temperature_2m ?? null;
+        rawRecords = data.daily.time.map((date, idx) => ({
+          date,
+          code: data.daily.weather_code[idx],
+          tMin: data.daily.temperature_2m_min[idx],
+          tMax: data.daily.temperature_2m_max[idx],
+          rain: data.daily.precipitation_sum[idx],
+          wind: data.daily.wind_speed_10m_max[idx]
+        }));
+
+        hideStatus();
+        applyFiltersAndRender();
+      } catch (err) {
+        clearTimeout(timeoutId);
+        if (err.name === "AbortError") {
+          showError("Przekroczono limit czasu połączenia z serwerem (timeout 8 s). Sprawdź internet.");
+        } else {
+          showError(err.message || "Nie udało się połączyć z publicznym API.");
+        }
+      }
+    }
+
+    function applyFiltersAndRender() {
+      const minT = minTempFilter.value !== "" ? parseFloat(minTempFilter.value) : null;
+      const wType = weatherFilter.value;
+
+      const filtered = rawRecords.filter((r) => {
+        if (minT !== null && !isNaN(minT) && r.tMax < minT) return false;
+        if (wType === "dry" && r.rain > 0) return false;
+        if (wType === "wet" && r.rain <= 0) return false;
+        return true;
+      });
+
+      renderKPIs(filtered);
+      renderTable(filtered);
+      renderChart(filtered);
+    }
+
+    function renderKPIs(records) {
+      document.getElementById("kpiCurrent").textContent =
+        currentTemp !== null ? `${currentTemp.toFixed(1)} °C` : "—";
+
+      if (records.length === 0) {
+        document.getElementById("kpiAvgMax").textContent = "—";
+        document.getElementById("kpiRain").textContent = "—";
+        document.getElementById("kpiWind").textContent = "—";
+        return;
+      }
+
+      const avgMax = records.reduce((s, r) => s + r.tMax, 0) / records.length;
+      const totalRain = records.reduce((s, r) => s + r.rain, 0);
+      const maxWind = Math.max(...records.map((r) => r.wind));
+
+      document.getElementById("kpiAvgMax").textContent = `${avgMax.toFixed(1)} °C`;
+      document.getElementById("kpiRain").textContent = `${totalRain.toFixed(1)} mm`;
+      document.getElementById("kpiWind").textContent = `${maxWind.toFixed(1)} km/h`;
+    }
+
+    function renderTable(records) {
+      rowsCounter.textContent = `${records.length} z ${rawRecords.length} dni`;
+
+      if (records.length === 0) {
+        tableBody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:var(--muted); padding:20px;">Brak dni spełniających wybrane kryteria filtrowania.</td></tr>`;
+        return;
+      }
+
+      tableBody.innerHTML = records
+        .map(
+          (r) => `
+          <tr>
+            <td><strong>${r.date}</strong></td>
+            <td>${decodeWeatherCode(r.code)}</td>
+            <td style="color: var(--accent);">${r.tMin.toFixed(1)} °C</td>
+            <td style="color: var(--warm); font-weight:700;">${r.tMax.toFixed(1)} °C</td>
+            <td><span class="pill-rain">${r.rain.toFixed(1)} mm</span></td>
+            <td>${r.wind.toFixed(1)} km/h</td>
+          </tr>
+        `
+        )
+        .join("");
+    }
+
+    function renderChart(records) {
+      const dpr = window.devicePixelRatio || 1;
+      const rect = canvas.getBoundingClientRect();
+      canvas.width = Math.round(rect.width * dpr);
+      canvas.height = Math.round(rect.height * dpr);
+      const ctx = canvas.getContext("2d");
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      const w = rect.width;
+      const h = rect.height;
+      ctx.clearRect(0, 0, w, h);
+
+      if (records.length === 0) {
+        ctx.fillStyle = "#94a3b8";
+        ctx.font = "14px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("Brak danych do wyświetlenia na wykresie dla wybranych filtrów", w / 2, h / 2);
+        return;
+      }
+
+      const pad = { top: 28, right: 28, bottom: 38, left: 46 };
+      const plotW = w - pad.left - pad.right;
+      const plotH = h - pad.top - pad.bottom;
+
+      const allTemps = records.flatMap((r) => [r.tMin, r.tMax]);
+      const minVal = Math.floor(Math.min(...allTemps, 0) - 2);
+      const maxVal = Math.ceil(Math.max(...allTemps, 5) + 2);
+      const maxRain = Math.max(...records.map((r) => r.rain), 5);
+
+      const toY = (temp) => pad.top + ((maxVal - temp) / (maxVal - minVal)) * plotH;
+      const stepX = records.length > 1 ? plotW / (records.length - 1) : plotW / 2;
+      const toX = (idx) => (records.length > 1 ? pad.left + idx * stepX : pad.left + plotW / 2);
+
+      // Siatka pozioma
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.14)";
+      ctx.fillStyle = "#94a3b8";
+      ctx.font = "11px system-ui, sans-serif";
+      ctx.textAlign = "right";
+
+      const gridLines = 5;
+      for (let i = 0; i <= gridLines; i++) {
+        const val = minVal + ((maxVal - minVal) * i) / gridLines;
+        const y = toY(val);
+        ctx.beginPath();
+        ctx.moveTo(pad.left, y);
+        ctx.lineTo(w - pad.right, y);
+        ctx.stroke();
+        ctx.fillText(`${Math.round(val)}°`, pad.left - 8, y + 4);
+      }
+
+      // Linia 0°C
+      if (minVal < 0 && maxVal > 0) {
+        ctx.strokeStyle = "rgba(56, 189, 248, 0.35)";
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.moveTo(pad.left, toY(0));
+        ctx.lineTo(w - pad.right, toY(0));
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      // Słupki opadów
+      const barW = Math.min(24, (plotW / records.length) * 0.42);
+      records.forEach((r, i) => {
+        if (r.rain <= 0) return;
+        const x = toX(i) - barW / 2;
+        const barH = (r.rain / maxRain) * (plotH * 0.65);
+        const y = pad.top + plotH - barH;
+        ctx.fillStyle = "rgba(6, 182, 212, 0.32)";
+        ctx.fillRect(x, y, barW, barH);
+      });
+
+      // Funkcja rysująca linię temperatur
+      function drawTempLine(key, color) {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        records.forEach((r, i) => {
+          const x = toX(i);
+          const y = toY(r[key]);
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+
+        records.forEach((r, i) => {
+          const x = toX(i);
+          const y = toY(r[key]);
+          ctx.fillStyle = color;
+          ctx.beginPath();
+          ctx.arc(x, y, 4, 0, Math.PI * 2);
+          ctx.fill();
+        });
+      }
+
+      drawTempLine("tMin", "#38bdf8");
+      drawTempLine("tMax", "#f97316");
+
+      // Etykiety dat na osi X
+      ctx.fillStyle = "#94a3b8";
+      ctx.textAlign = "center";
+      records.forEach((r, i) => {
+        if (records.length > 10 && i % 2 !== 0) return;
+        const shortDate = r.date.slice(5); // MM-DD
+        ctx.fillText(shortDate, toX(i), h - 14);
+      });
+    }
+
+    // Zdarzenia
+    citySelect.addEventListener("change", () => fetchWeatherData(false));
+    daysSelect.addEventListener("change", () => fetchWeatherData(false));
+    minTempFilter.addEventListener("input", applyFiltersAndRender);
+    weatherFilter.addEventListener("change", applyFiltersAndRender);
+    refreshBtn.addEventListener("click", () => fetchWeatherData(false));
+    testErrorBtn.addEventListener("click", () => fetchWeatherData(true));
+    window.addEventListener("resize", () => applyFiltersAndRender());
+
+    // Start
+    fetchWeatherData(false);
+  </script>
+</body>
+</html>
